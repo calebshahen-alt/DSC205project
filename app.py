@@ -27,6 +27,48 @@ def load_geojson():
 df = load_data()
 geojson = load_geojson()
 
+@st.cache_data
+def get_country_code(country_name, geojson_data):
+    normalized = country_name.strip().lower()
+    features = geojson_data.get("features", [])
+
+    for feature in features:
+        name = feature.get("properties", {}).get("name", "")
+        if name.strip().lower() == normalized:
+            return feature.get("id")
+
+    alternate_names = {
+        "united states": "United States of America",
+        "russia": "Russian Federation",
+        "south korea": "Korea, Republic of",
+        "north korea": "Korea, Democratic People's Republic of",
+        "czech republic": "Czechia",
+        "ivory coast": "Côte d'Ivoire",
+        "venezuela": "Venezuela (Bolivarian Republic of)",
+        "tanzania": "Tanzania, United Republic of",
+        "laos": "Lao People's Democratic Republic",
+        "moldova": "Republic of Moldova",
+    }
+    if normalized in alternate_names:
+        desired = alternate_names[normalized].strip().lower()
+        for feature in features:
+            name = feature.get("properties", {}).get("name", "")
+            if name.strip().lower() == desired:
+                return feature.get("id")
+
+    for feature in features:
+        name = feature.get("properties", {}).get("name", "")
+        if name and (normalized in name.strip().lower() or name.strip().lower() in normalized):
+            return feature.get("id")
+
+    return None
+
+country_codes = {
+    entity: get_country_code(entity, geojson)
+    for entity in df["Entity"].dropna().unique()
+}
+df["Code"] = df["Entity"].map(country_codes)
+
 st.title("Gini Inequality Dashboard")
 st.sidebar.header("Filters")
 
@@ -35,7 +77,7 @@ entities = df["Entity"].dropna().unique()
 countries = st.sidebar.multiselect(
     "Select countries",
     sorted(entities),
-    default=["United States"],
+    default=sorted(entities),
 )
 
 year_min = int(df["Year"].min())
